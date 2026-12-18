@@ -14,6 +14,8 @@
 **India's AI-powered National Decision Intelligence & Civic Governance Platform.**  
 Connecting geopolitics, macroeconomics, defense, technology, climate, and verified citizen grievances into one live causal ontology graph.
 
+🌐 **Live Deployment:** [bharat-intelligence-eight.vercel.app](https://bharat-intelligence-eight.vercel.app)
+
 [Overview](#-overview) · [Screenshots](#-screenshots) · [Architecture](#-system-architecture) · [Core Modules](#-core-modules) · [API Routes](#-api-routes) · [Setup](#-getting-started)
 
 </div>

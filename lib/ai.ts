@@ -109,7 +109,9 @@ async function fetchCompletion(
     }
     const data = await res.json();
     const message = data.choices?.[0]?.message;
-    if (!message) return { ok: false, retryable: true };
+    const hasContent = typeof message?.content === "string" && message.content.trim().length > 0;
+    const hasTools = Array.isArray(message?.tool_calls) && message.tool_calls.length > 0;
+    if (!message || (!hasContent && !hasTools)) return { ok: false, retryable: true };
     return { ok: true, message };
   } catch {
     return { ok: false, retryable: true };
