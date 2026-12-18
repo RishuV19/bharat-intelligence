@@ -348,7 +348,7 @@ function ComplaintForm() {
                 setLoggedInName(name);
                 setLoggedInEmail(data.user.email || "citizen@india.in");
             }
-        });
+        }).catch(() => {});
     }, []);
     // Multilingual input
     const [nativeText, setNativeText] = useState("");
@@ -1185,7 +1185,7 @@ function CitizenMailCompose() {
                     email: data.user.email || "",
                 });
             }
-        });
+        }).catch(() => {});
     }, []);
 
     async function translate() {
@@ -1441,7 +1441,7 @@ export default function CitizenDashboard() {
                     : name.slice(0, 2).toUpperCase();
                 setAuthUser({ name, email: data.user.email || "", initials });
             }
-        });
+        }).catch(() => {});
     }, []);
 
     const displayName = authUser?.name || "Citizen";

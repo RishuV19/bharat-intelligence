@@ -115,7 +115,7 @@ function OfficialAvatar() {
                 const parts = name.trim().split(" ");
                 setInitials(parts.length >= 2 ? (parts[0][0] + parts[1][0]).toUpperCase() : name.slice(0, 2).toUpperCase());
             }
-        });
+        }).catch(() => {});
     }, []);
     return <div className="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold">{initials}</div>;
 }
