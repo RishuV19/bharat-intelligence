@@ -6,7 +6,7 @@ import {
   BarChart, Bar, Cell, RadarChart, Radar, PolarAngleAxis, PolarGrid, PolarRadiusAxis,
 } from "recharts";
 import { DomainKey, DOMAIN_CONFIG, truncate } from "@/lib/utils";
-import { Satellite, BarChart2, Trophy, TrendingUp, Brain, History, Factory, Activity, Check, Map, Radio, Landmark, X } from "lucide-react";
+import { Satellite, BarChart2, Trophy, TrendingUp, Brain, History, Factory, Activity, Check, Map, Radio, Landmark, X, ExternalLink, Download, Copy } from "lucide-react";
 
 interface Article {
   title: string;
@@ -282,9 +282,9 @@ function TrendGraphsPanel({ data }: { data: TrendGraphData }) {
 
 // ── Cabinet Speaker Config ────────────────────────────────────────────────────
 const SPEAKERS = [
-  { id: "groq", name: "ARIA-G", role: "Advocate", model: "Groq · Llama-3.3", color: "#059669", bg: "linear-gradient(135deg,#ECFDF5,#D1FAE5)", border: "#6EE7B7", avatarColor: "#059669", tag: "1ST PERSON" },
-  { id: "anthropic", name: "ARIA-A", role: "Counter", model: "Mixtral-8x7B", color: "#7C3AED", bg: "linear-gradient(135deg,#F5F3FF,#EDE9FE)", border: "#C4B5FD", avatarColor: "#7C3AED", tag: "COUNTER" },
-  { id: "openai", name: "ARIA-O", role: "Evaluator", model: "Llama-3.3 · NIM", color: "#1E40AF", bg: "linear-gradient(135deg,#EFF6FF,#DBEAFE)", border: "#93C5FD", avatarColor: "#1E40AF", tag: "EVALUATOR" },
+  { id: "groq", name: "ARIA-G", role: "Advocate", model: "GPT-OSS · 120B", color: "#059669", bg: "linear-gradient(135deg,#ECFDF5,#D1FAE5)", border: "#6EE7B7", avatarColor: "#059669", tag: "1ST PERSON" },
+  { id: "anthropic", name: "ARIA-A", role: "Counter", model: "Qwen 3.8 · 27B", color: "#7C3AED", bg: "linear-gradient(135deg,#F5F3FF,#EDE9FE)", border: "#C4B5FD", avatarColor: "#7C3AED", tag: "COUNTER" },
+  { id: "openai", name: "ARIA-O", role: "Evaluator", model: "Groq / Gemini 2.5", color: "#1E40AF", bg: "linear-gradient(135deg,#EFF6FF,#DBEAFE)", border: "#93C5FD", avatarColor: "#1E40AF", tag: "EVALUATOR" },
 ];
 
 type ComparePhase = "idle" | "groq" | "anthropic" | "openai" | "done";
@@ -334,9 +334,23 @@ function ArticleCard({
 
       {/* Content — bottom half */}
       <div className="flex flex-col flex-1 p-2.5" style={{ minHeight: 0 }}>
-        <h3 className="text-[10px] font-bold leading-snug line-clamp-2 mb-1" style={{ color: "#0F172A" }}>
-          {article.title}
-        </h3>
+        <div className="flex items-start gap-1 mb-1">
+          <h3 className="text-[10px] font-bold leading-snug line-clamp-2 flex-1" style={{ color: "#0F172A" }}>
+            {article.title}
+          </h3>
+          {article.url && article.url !== "#" && (
+            <a
+              href={article.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="flex-shrink-0 mt-0.5 p-0.5 rounded hover:bg-slate-100 transition-colors"
+              title="Open article"
+            >
+              <ExternalLink className="w-2.5 h-2.5" style={{ color: "#94A3B8" }} />
+            </a>
+          )}
+        </div>
         {article.description && (
           <p className="text-[9px] leading-relaxed line-clamp-2 flex-1" style={{ color: "#64748B" }}>
             {article.description}
@@ -380,6 +394,7 @@ export default function NewsLab({ onArticleMap }: { onArticleMap?: (a: { title: 
   const [anthropicText, setAnthropicText] = useState("");
   const [openaiText, setOpenaiText] = useState("");
   const [compareScores, setCompareScores] = useState<Record<string, number>>({});
+  const [compareCopied, setCompareCopied] = useState(false);
 
   // Trend state
   const [trendArticle, setTrendArticle] = useState<Article | null>(null);
@@ -486,18 +501,22 @@ export default function NewsLab({ onArticleMap }: { onArticleMap?: (a: { title: 
       {/* ── Toolbar ─────────────────────────────────────────────────────── */}
       <div className="flex items-center gap-3 flex-wrap p-3.5 rounded-2xl"
         style={{ background: "rgba(255,255,255,0.9)", backdropFilter: "blur(12px)", border: "1px solid rgba(255,255,255,0.6)", boxShadow: "0 4px 24px rgba(30,64,175,0.07)" }}>
-        <div className="flex items-center gap-2 flex-1 rounded-xl px-3 py-2" style={{ background: "#F8FAFC", border: "1px solid #E2E8F0" }}>
-          <svg className="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
-          <input value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}
+        <div className="flex items-center gap-2 flex-1 min-w-[200px] rounded-xl px-3 py-2" style={{ background: "#F8FAFC", border: "1px solid #E2E8F0" }}>
+          <svg className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+          <input id="newslab-search" name="newslab-search" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Search articles…" className="flex-1 text-xs outline-none bg-transparent" style={{ color: "#334155" }} />
+          {searchTerm && (
+            <button onClick={() => setSearchTerm("")} className="text-slate-400 hover:text-slate-700" title="Clear search" aria-label="Clear search">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
         <div className="flex gap-1 flex-wrap">
           {DOMAINS.map((d) => (
             <button key={d} onClick={() => setActiveDomain(d)}
               className="text-xs px-3 py-1.5 rounded-lg font-medium transition-all"
               style={{ background: activeDomain === d ? DOMAIN_ACCENT[d] : "rgba(241,245,249,0.8)", color: activeDomain === d ? "white" : "#64748B" }}>
-              {(DOMAIN_CONFIG as Record<string, { icon: string; label: string }>)[d].icon}{" "}
-              {(DOMAIN_CONFIG as Record<string, { icon: string; label: string }>)[d].label.slice(0, 4)}
+              {(DOMAIN_CONFIG as Record<string, { icon: string; label: string }>)[d].label}
             </button>
           ))}
         </div>
@@ -594,12 +613,47 @@ export default function NewsLab({ onArticleMap }: { onArticleMap?: (a: { title: 
                   width: view === "compare" ? 680 : 420,
                 }}>
                 {/* Panel header */}
-                <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center justify-between mb-4 gap-2">
                   <div className="font-bold text-sm" style={{ color: "#1E293B" }}>
                     <span className="flex items-center gap-1.5">{view === "compare" ? <><Landmark className="w-4 h-4" /> Cabinet Intelligence Session</> : <><TrendingUp className="w-4 h-4" /> Trend Analysis</>}</span>
                   </div>
-                  <button onClick={() => setView("grid")} className="text-xs px-2.5 py-1 rounded-lg"
-                    style={{ background: "#F1F5F9", color: "#64748B" }}><span className="flex items-center gap-1"><X className="w-3 h-3" /> Close</span></button>
+                  <div className="flex items-center gap-1.5">
+                    {view === "compare" && comparePhase === "done" && (groqText || anthropicText || openaiText) && (
+                      <>
+                        <button
+                          onClick={() => {
+                            const full = `# Cabinet Intelligence Comparison\n\n## ARIA-G (Advocate)\n${groqText}\n\n## ARIA-A (Counter)\n${anthropicText}\n\n## ARIA-O (Evaluator)\n${openaiText}`;
+                            navigator.clipboard?.writeText(full);
+                            setCompareCopied(true);
+                            setTimeout(() => setCompareCopied(false), 1600);
+                          }}
+                          className="text-xs px-2.5 py-1 rounded-lg flex items-center gap-1 font-medium transition-colors"
+                          style={{ background: "#EFF6FF", color: "#1E40AF" }}
+                        >
+                          {compareCopied ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                          {compareCopied ? "Copied" : "Copy"}
+                        </button>
+                        <button
+                          onClick={() => {
+                            const full = `# Cabinet Intelligence Comparison\n\n## ARIA-G (Advocate)\n${groqText}\n\n## ARIA-A (Counter)\n${anthropicText}\n\n## ARIA-O (Evaluator)\n${openaiText}`;
+                            const blob = new Blob([full], { type: "text/markdown" });
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement("a");
+                            a.href = url;
+                            a.download = `cabinet-brief-${activeDomain}.md`;
+                            a.click();
+                            URL.revokeObjectURL(url);
+                          }}
+                          className="text-xs px-2.5 py-1 rounded-lg flex items-center gap-1 font-medium transition-colors"
+                          style={{ background: "#EFF6FF", color: "#1E40AF" }}
+                        >
+                          <Download className="w-3 h-3" /> Export
+                        </button>
+                      </>
+                    )}
+                    <button onClick={() => setView("grid")} className="text-xs px-2.5 py-1 rounded-lg"
+                      style={{ background: "#F1F5F9", color: "#64748B" }}><span className="flex items-center gap-1"><X className="w-3 h-3" /> Close</span></button>
+                  </div>
                 </div>
 
                 {/* ── CABINET COMPARE ──────────────────────────────── */}

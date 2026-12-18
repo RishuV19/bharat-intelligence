@@ -1,8 +1,10 @@
 /**
- * lib/store.ts — Supabase-backed complaints persistence
- * All complaint data is stored in the `complaints` Supabase table.
- * NO local JSON file, NO seed data, NO fake entries.
+ * lib/store.ts — Supabase-backed complaints persistence with local JSON fallback
+ * Uses the `complaints` Supabase table when reachable; automatically falls back
+ * to `data/complaints.json` if Supabase is offline/unreachable.
  */
+import fs from "fs";
+import path from "path";
 import { supabaseAdmin } from "./supabase-admin";
 
 export interface ComplaintRecord {
@@ -22,6 +24,41 @@ export interface ComplaintRecord {
     description: string;
     originalLanguage?: string;
     originalText?: string;
+}
+
+const LOCAL_FILE = path.join(process.cwd(), "data", "complaints.json");
+let supabaseBlockedUntil = 0;
+
+function isSupabaseConfiguredAndReachable(): boolean {
+    return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL) && Date.now() >= supabaseBlockedUntil;
+}
+
+function markSupabaseFailure(errMsg?: string) {
+    if (!errMsg || /fetch failed|ENOTFOUND|ECONNREFUSED|ETIMEDOUT/i.test(errMsg)) {
+        supabaseBlockedUntil = Date.now() + 60_000;
+    }
+}
+
+function readLocalComplaints(): ComplaintRecord[] {
+    try {
+        if (!fs.existsSync(LOCAL_FILE)) return [];
+        const raw = fs.readFileSync(LOCAL_FILE, "utf8").trim();
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
+}
+
+function writeLocalComplaints(records: ComplaintRecord[]): void {
+    try {
+        const dir = path.dirname(LOCAL_FILE);
+        if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(LOCAL_FILE, JSON.stringify(records, null, 2), "utf8");
+    } catch (e) {
+        console.error("Local complaints write error:", e);
+    }
 }
 
 // Map Supabase row → ComplaintRecord
@@ -47,67 +84,103 @@ function rowToRecord(row: Record<string, unknown>): ComplaintRecord {
 }
 
 export async function loadComplaints(): Promise<ComplaintRecord[]> {
-    const { data, error } = await supabaseAdmin
-        .from("complaints")
-        .select("*")
-        .order("created_at", { ascending: false });
+    if (isSupabaseConfiguredAndReachable()) {
+        try {
+            const { data, error } = await supabaseAdmin
+                .from("complaints")
+                .select("*")
+                .order("created_at", { ascending: false });
 
-    if (error) {
-        console.error("Supabase loadComplaints error:", error.message);
-        return [];
+            if (!error && data) {
+                return data.map(rowToRecord);
+            }
+            markSupabaseFailure(error?.message);
+        } catch (e) {
+            markSupabaseFailure(e instanceof Error ? e.message : undefined);
+        }
     }
-    return (data ?? []).map(rowToRecord);
+    return readLocalComplaints();
 }
 
 export async function addComplaint(complaint: ComplaintRecord): Promise<void> {
-    const { error } = await supabaseAdmin.from("complaints").insert({
-        id: complaint.id,
-        title: complaint.title,
-        department: complaint.department,
-        gravity: complaint.gravity,
-        priority: complaint.priority,
-        problem_type: complaint.problemType,
-        status: complaint.status,
-        location: complaint.location,
-        lat: complaint.lat,
-        lng: complaint.lng,
-        user_name: complaint.userName,
-        user_email: complaint.userEmail,
-        description: complaint.description,
-        original_language: complaint.originalLanguage ?? null,
-        original_text: complaint.originalText ?? null,
-    });
-    if (error) console.error("Supabase addComplaint error:", error.message);
+    if (isSupabaseConfiguredAndReachable()) {
+        try {
+            const { error } = await supabaseAdmin.from("complaints").insert({
+                id: complaint.id,
+                title: complaint.title,
+                department: complaint.department,
+                gravity: complaint.gravity,
+                priority: complaint.priority,
+                problem_type: complaint.problemType,
+                status: complaint.status,
+                location: complaint.location,
+                lat: complaint.lat,
+                lng: complaint.lng,
+                user_name: complaint.userName,
+                user_email: complaint.userEmail,
+                description: complaint.description,
+                original_language: complaint.originalLanguage ?? null,
+                original_text: complaint.originalText ?? null,
+            });
+            if (!error) return;
+            markSupabaseFailure(error.message);
+        } catch (e) {
+            markSupabaseFailure(e instanceof Error ? e.message : undefined);
+        }
+    }
+    const existing = readLocalComplaints();
+    writeLocalComplaints([complaint, ...existing]);
 }
 
 export async function updateComplaintStatus(
     id: string,
     status: ComplaintRecord["status"]
 ): Promise<ComplaintRecord | null> {
-    const { data, error } = await supabaseAdmin
-        .from("complaints")
-        .update({ status })
-        .eq("id", id)
-        .select()
-        .single();
+    if (isSupabaseConfiguredAndReachable()) {
+        try {
+            const { data, error } = await supabaseAdmin
+                .from("complaints")
+                .update({ status })
+                .eq("id", id)
+                .select()
+                .single();
 
-    if (error || !data) {
-        console.error("Supabase updateComplaintStatus error:", error?.message);
-        return null;
+            if (!error && data) return rowToRecord(data);
+            markSupabaseFailure(error?.message);
+        } catch (e) {
+            markSupabaseFailure(e instanceof Error ? e.message : undefined);
+        }
     }
-    return rowToRecord(data);
+    const records = readLocalComplaints();
+    const idx = records.findIndex((r) => r.id === id);
+    if (idx === -1) return null;
+    records[idx] = { ...records[idx], status };
+    writeLocalComplaints(records);
+    return records[idx];
 }
 
 export async function nextComplaintId(): Promise<string> {
-    const { data } = await supabaseAdmin
-        .from("complaints")
-        .select("id")
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .single();
+    if (isSupabaseConfiguredAndReachable()) {
+        try {
+            const { data, error } = await supabaseAdmin
+                .from("complaints")
+                .select("id")
+                .order("created_at", { ascending: false })
+                .limit(1)
+                .single();
 
-    if (data?.id) {
-        const n = parseInt(String(data.id).replace("R-", ""), 10);
+            if (!error && data?.id) {
+                const n = parseInt(String(data.id).replace("R-", ""), 10);
+                return `R-${isNaN(n) ? 8000 : n + 1}`;
+            }
+            markSupabaseFailure(error?.message);
+        } catch (e) {
+            markSupabaseFailure(e instanceof Error ? e.message : undefined);
+        }
+    }
+    const local = readLocalComplaints();
+    if (local.length > 0 && local[0]?.id) {
+        const n = parseInt(String(local[0].id).replace("R-", ""), 10);
         return `R-${isNaN(n) ? 8000 : n + 1}`;
     }
     return "R-8000";

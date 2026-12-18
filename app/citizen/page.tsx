@@ -338,6 +338,18 @@ function ComplaintForm() {
     const [loading, setLoading] = useState(false);
     const [visionLoading, setVisionLoading] = useState(false);
     const [visionResult, setVisionResult] = useState<{ ok: boolean; message: React.ReactNode } | null>(null);
+    const [loggedInName, setLoggedInName] = useState("Citizen");
+    const [loggedInEmail, setLoggedInEmail] = useState("citizen@india.in");
+
+    useEffect(() => {
+        supabase.auth.getUser().then(({ data }) => {
+            if (data.user) {
+                const name = data.user.user_metadata?.full_name || data.user.email?.split("@")[0] || "Citizen";
+                setLoggedInName(name);
+                setLoggedInEmail(data.user.email || "citizen@india.in");
+            }
+        });
+    }, []);
     // Multilingual input
     const [nativeText, setNativeText] = useState("");
     const [nativeLang, setNativeLang] = useState("");
@@ -432,8 +444,8 @@ function ComplaintForm() {
         form.append("location", location || "India");
         form.append("lat", String(lat ?? 20.5937));
         form.append("lng", String(lng ?? 78.9629));
-        form.append("userName", "Aarav Sharma");
-        form.append("userEmail", "citizen@india.in");
+        form.append("userName", loggedInName);
+        form.append("userEmail", loggedInEmail);
         if (nativeText.trim()) {
             form.append("originalText", nativeText);
             form.append("originalLanguage", nativeLang || "unknown");
@@ -1408,6 +1420,8 @@ const DOMAIN_KEYWORDS: Record<SchemeDomain, string> = {
 };
 
 export default function CitizenDashboard() {
+    const [mounted, setMounted] = useState(false);
+    useEffect(() => { setMounted(true); }, []);
     const [activeTab, setActiveTab] = useState<"overview" | "schemes" | "complaint" | "stats" | "mycomplaints" | "mail">("overview");
     const [schemeDomain, setSchemeDomain] = useState<SchemeDomain>("All");
     const [schemes, setSchemes] = useState<Scheme[]>([]);
@@ -1446,6 +1460,14 @@ export default function CitizenDashboard() {
 
     const displayedSchemes = schemeDomain === "Tracking" ? trackedSchemes : schemes;
 
+    if (!mounted) {
+        return (
+            <div className="flex h-screen items-center justify-center bg-slate-50 text-slate-500 text-sm">
+                Loading Bharat Intelligence Citizen Portal...
+            </div>
+        );
+    }
+
     const navItems = [
         { id: "overview", icon: <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>, label: "Intelligence Overview" },
         { id: "schemes", icon: <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>, label: "Policy & Schemes" },
@@ -1462,7 +1484,7 @@ export default function CitizenDashboard() {
                 <div className="px-6 py-5 border-b border-slate-200 flex items-center gap-3">
                     <div>
                         <img
-                            src="https://upload.wikimedia.org/wikipedia/commons/5/55/Emblem_of_India.svg"
+                            src="/emblem-india.svg"
                             alt="State Emblem of India"
                             style={{ width: "24px", height: "auto", objectFit: "contain" }}
                         />

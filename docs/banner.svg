@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#070B14"/>
+      <stop offset="55%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#0B1F3A"/>
+    </linearGradient>
+    <linearGradient id="tricolor" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF9933"/>
+      <stop offset="50%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#138808"/>
+    </linearGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M 48 0 L 0 0 0 48" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="320" rx="16" fill="url(#bg)"/>
+  <rect width="1200" height="320" rx="16" fill="url(#grid)"/>
+  <rect x="0" y="0" width="1200" height="4" rx="2" fill="url(#tricolor)"/>
+
+  <!-- Decorative ontology network nodes on right -->
+  <g opacity="0.28" stroke="#60A5FA" stroke-width="1.2">
+    <line x1="870" y1="95" x2="985" y2="155"/>
+    <line x1="985" y1="155" x2="1095" y2="95"/>
+    <line x1="985" y1="155" x2="1060" y2="235"/>
+    <line x1="870" y1="95" x2="835" y2="220"/>
+    <line x1="835" y1="220" x2="1060" y2="235"/>
+    <line x1="985" y1="155" x2="835" y2="220"/>
+  </g>
+  <g>
+    <circle cx="985" cy="155" r="10" fill="#3B82F6"/>
+    <circle cx="985" cy="155" r="22" fill="none" stroke="#60A5FA" stroke-opacity="0.35" stroke-width="1.5"/>
+    <circle cx="870" cy="95" r="6" fill="#F59E0B"/>
+    <circle cx="1095" cy="95" r="6" fill="#10B981"/>
+    <circle cx="1060" cy="235" r="7" fill="#A855F7"/>
+    <circle cx="835" cy="220" r="6" fill="#06B6D4"/>
+  </g>
+
+  <!-- Pill badge -->
+  <rect x="64" y="54" width="328" height="28" rx="14" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)"/>
+  <circle cx="82" cy="68" r="4" fill="#34D399"/>
+  <text x="96" y="72" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" letter-spacing="2" fill="#CBD5E1">NATIONAL ONTOLOGY ENGINE · INDIA</text>
+
+  <!-- Main Title -->
+  <text x="64" y="142" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="52" font-weight="800" fill="#FFFFFF" letter-spacing="-1.5">Bharat Intelligence</text>
+  <text x="64" y="186" font-family="Georgia, serif" font-style="italic" font-size="28" fill="#FCD34D">AI-Powered National Decision &amp; Civic Governance Platform</text>
+
+  <!-- Subtitle -->
+  <text x="64" y="226" font-family="Inter, system-ui, sans-serif" font-size="15" fill="#94A3B8">Unifying Geopolitics · Economics · Defense · Technology · Climate · Society</text>
+
+  <!-- Tech pills -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="#E2E8F0">
+    <rect x="64" y="252" width="112" height="26" rx="6" fill="rgba(59,130,246,0.16)" stroke="rgba(59,130,246,0.35)"/>
+    <text x="120" y="269" text-anchor="middle">Next.js 16</text>
+
+    <rect x="186" y="252" width="112" height="26" rx="6" fill="rgba(16,185,129,0.16)" stroke="rgba(16,185,129,0.35)"/>
+    <text x="242" y="269" text-anchor="middle">TypeScript</text>
+
+    <rect x="308" y="252" width="130" height="26" rx="6" fill="rgba(245,158,11,0.16)" stroke="rgba(245,158,11,0.35)"/>
+    <text x="373" y="269" text-anchor="middle">Groq + Gemini</text>
+
+    <rect x="448" y="252" width="114" height="26" rx="6" fill="rgba(168,85,247,0.16)" stroke="rgba(168,85,247,0.35)"/>
+    <text x="505" y="269" text-anchor="middle">Supabase</text>
+
+    <rect x="572" y="252" width="132" height="26" rx="6" fill="rgba(6,182,212,0.16)" stroke="rgba(6,182,212,0.35)"/>
+    <text x="638" y="269" text-anchor="middle">D3 · Leaflet</text>
+  </g>
+</svg>

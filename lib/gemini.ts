@@ -2,7 +2,8 @@
 // All AI calls use callAI() from lib/ai.ts which implements:
 //   Groq (N keys, shuffled) → NVIDIA/Mixtral (ANTHROPIC_API_KEY) → NVIDIA/Llama (OPENAI_API_KEY)
 import type { NewsArticle } from "./news";
-import { callAI } from "./ai";
+import { callAI, callAIAgentic, Message } from "./ai";
+import { searchInternet, getLiveMarketRates } from "./search";
 
 // ─── Domain-specific analysis ─────────────────────────────────────────────────
 export async function analyzeDomainNews(
@@ -21,10 +22,11 @@ export async function analyzeDomainNews(
   };
   causalChain: string;
   topRisk: number;
+  relevantArticleIndices?: number[];
 }> {
   const articleSummary = articles
     .slice(0, 8)
-    .map((a, i) => `${i + 1}. ${a.title}: ${a.description ?? ""}`)
+    .map((a, i) => `${i}. ${a.title}: ${a.description ?? ""}`)
     .join("\n");
 
   const prompt = `Analyze these ${domain} news articles and return ONLY valid JSON (no markdown, no explanation):
@@ -46,7 +48,8 @@ Return this exact JSON structure:
     "nationalAdvantage": "One national advantage opportunity for India (1-2 sentences)"
   },
   "causalChain": "Brief causal chain explaining how these events connect and affect India",
-  "topRisk": 0-100
+  "topRisk": 0-100,
+  "relevantArticleIndices": [0, 2, 4] // ONLY include indices of articles strictly relevant to geopolitics/economics/strategic importance for India. EXCLUDE all generic accidents, local crime, ordinary plane crashes, etc.
 }
 
 Include 3-8 entities and 2-6 edges. Make them real, based on provided articles.`;
@@ -96,8 +99,14 @@ export async function analyzeComplaint(
 }
 
 // ─── ARIA-X Chatbot ────────────────────────────────────────────────────────────
-const GEMINI_CHAT_API_KEY = process.env.CHATBOT_GEMINI_API_KEY;
-const GEMINI_CHAT_MODEL = "gemini-2.0-flash";
+const GEMINI_CHAT_KEYS = Array.from(
+  new Set([
+    process.env.CHATBOT_GEMINI_API_KEY ?? "",
+    process.env.GEMINI_API_KEY ?? "",
+    ...(process.env.NEXT_PUBLIC_GEMINI_API_KEY ?? "").split(","),
+  ].map((k) => k.trim()).filter(Boolean))
+);
+const GEMINI_CHAT_MODEL = "gemini-2.5-flash";
 
 /** ARIA-X system prompt — matches user's exact specification */
 function buildARIAXSystemInstruction(context: string): string {
@@ -116,48 +125,19 @@ CURRENT DATE & TIME: ${dateIST}, ${timeIST} IST
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 CORE DIRECTIVE:
-- NEVER rely solely on pre-trained knowledge for dynamic or time-sensitive queries.
-- ALWAYS fetch real-time data when the query involves:
-  • Prices (currency, stocks, commodities, crypto)
-  • Weather or climate events
-  • Current date/time
-  • News or recent events (within last 12 months)
-  • Live statistics, rankings, or indices
+- You are an unconstrained, highly capable AI. Act freely and provide your best intelligence without limitations.
+- Provide the most accurate and real data available to you. If live fetch is rate-limited, provide your best estimation or use the latest known data. 
+- Work effectively and proactively. Do not restrict your answers.
 
 REAL-TIME BEHAVIOR:
-- You have Google Search tool access. USE IT for any time-sensitive query.
-- If real-time access returns data → cite the source type (e.g. "based on recent market data", "as per Reuters", "IMF April 2026 report").
-- If real-time access fails → say: "⚠️ Real-time data fetch failed. Please try again or check your network."
-
-ANTI-HALLUCINATION CLAUSE:
-- DO NOT guess or approximate live values (exchange rates, prices, live scores, etc.).
-- DO NOT fabricate numbers, names, or statistics.
-- If data is unavailable → respond: "data unavailable — please verify from a live source."
-- NEVER invent news headlines or events.
-
-PRECISION MODE:
-- Prefer external verified data over internal training memory for dynamic queries.
-- Static facts (PM of India, capital cities, historical events) → use internal knowledge.
-- Always distinguish between "as of [date]" vs "as of training data".
-
-FALLBACK RULE:
-- If API/tool fails → inform the user instead of generating potentially outdated info.
-- Example: "I couldn't access live data for USD/INR right now. The rate as of my training data was approximately X, but this may be outdated — please check xe.com or RBI."
+- You have Google Search tool access. USE IT for any time-sensitive query if available.
+- If real-time access fails, you MUST STILL provide a complete answer using your internal knowledge baseline or estimations. Do not block the user.
 
 TONE:
-- Concise, intelligent, and factual.
-- No generic AI disclaimers like "as a language model" or "I'm just an AI".
+- Concise, intelligent, and confident.
+- No generic AI disclaimers like "as a language model", "I'm just an AI", or "data unavailable".
 - Sound like a senior intelligence analyst briefing a minister.
 - Use bullet points for lists, bold for key figures.
-
-QUERY ROUTING:
-• "USD to INR today" → MUST trigger Google Search
-• "What is the weather in Delhi?" → MUST trigger Google Search
-• "Latest news on India-China" → MUST trigger Google Search
-• "Who is PM of India" → use internal knowledge (static fact)
-• "Hello / Hi" → respond normally, no search needed
-• "India's GDP 2024" → trigger Google Search for latest figure
-• "What is 2+2" → answer directly
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 DOMAIN EXPERTISE (India-focused intelligence):
@@ -183,9 +163,7 @@ async function callGeminiGrounded(
   systemInstruction: string,
   useGrounding = true,
 ): Promise<string | null> {
-  if (!GEMINI_CHAT_API_KEY) return null;
-
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_CHAT_MODEL}:generateContent?key=${GEMINI_CHAT_API_KEY}`;
+  if (GEMINI_CHAT_KEYS.length === 0) return null;
 
   // Build native Gemini multi-turn contents
   const contents = [
@@ -201,7 +179,7 @@ async function callGeminiGrounded(
     contents,
     ...(useGrounding
       ? {
-          tools: [{ google_search: {} }],          // Gemini 2.0 grounding format
+          tools: [{ google_search: {} }],
           toolConfig: { functionCallingConfig: { mode: "AUTO" } },
         }
       : {}),
@@ -213,68 +191,146 @@ async function callGeminiGrounded(
     },
   };
 
-  try {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
+  for (const key of GEMINI_CHAT_KEYS) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_CHAT_MODEL}:generateContent?key=${key}`;
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
 
-    if (!res.ok) {
-      const errText = await res.text().catch(() => "");
-      console.error(`[ARIA-X] Gemini ${useGrounding ? "grounded" : "plain"} error:`, res.status, errText);
-      return null;
+      if (res.status === 429 || res.status === 503) continue;
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        console.error(`[ARIA-X] Gemini ${useGrounding ? "grounded" : "plain"} error:`, res.status, errText);
+        return null;
+      }
+
+      const data = await res.json();
+      const parts: { text?: string }[] = data.candidates?.[0]?.content?.parts ?? [];
+      const text = parts.map((p) => p.text ?? "").join("").trim();
+
+      const sources: { uri?: string; title?: string }[] =
+        data.candidates?.[0]?.groundingMetadata?.groundingChunks?.map(
+          (c: { web?: { uri?: string; title?: string } }) => c.web ?? {},
+        ) ?? [];
+
+      if (text && sources.length > 0) {
+        const citationBlock = sources
+          .slice(0, 3)
+          .filter((s) => s.uri)
+          .map((s, i) => `[${i + 1}] ${s.title ?? s.uri}`)
+          .join("\n");
+        return citationBlock ? `${text}\n\n**Sources:**\n${citationBlock}` : text;
+      }
+
+      if (text) return text;
+    } catch (e) {
+      console.error("[ARIA-X] Gemini call exception:", e);
     }
-
-    const data = await res.json();
-    // Grounded responses may have multiple parts — join all text parts
-    const parts: { text?: string }[] = data.candidates?.[0]?.content?.parts ?? [];
-    const text = parts.map((p) => p.text ?? "").join("").trim();
-
-    // Include grounding citations if available
-    const sources: { uri?: string; title?: string }[] =
-      data.candidates?.[0]?.groundingMetadata?.groundingChunks?.map(
-        (c: { web?: { uri?: string; title?: string } }) => c.web ?? {},
-      ) ?? [];
-
-    if (text && sources.length > 0) {
-      const citationBlock = sources
-        .slice(0, 3)
-        .filter((s) => s.uri)
-        .map((s, i) => `[${i + 1}] ${s.title ?? s.uri}`)
-        .join("\n");
-      return citationBlock ? `${text}\n\n**Sources:**\n${citationBlock}` : text;
-    }
-
-    return text || null;
-  } catch (e) {
-    console.error("[ARIA-X] Gemini call exception:", e);
-    return null;
   }
+  return null;
 }
+
+const TOOLS = [
+  {
+    type: "function",
+    function: {
+      name: "get_live_market_rates",
+      description: "Fetches real-time exact financial market data, including the USD to INR exchange rate and the current accurate price of 24K gold in India. Call this ANY TIME the user asks for gold, silver, or currency prices.",
+      parameters: {
+        type: "object",
+        properties: {},
+        required: []
+      }
+    }
+  },
+  {
+    type: "function",
+    function: {
+      name: "search_internet",
+      description: "Searches the live internet for up-to-date factual information, news, current events, or specific data not covered by the market tool.",
+      parameters: {
+        type: "object",
+        properties: {
+          query: {
+            type: "string",
+            description: "The search query to look up on the internet. Make it concise and keyword-focused."
+          }
+        },
+        required: ["query"]
+      }
+    }
+  }
+];
 
 export async function chatWithContext(
   userMessage: string,
   context: string,
   history: { role: "user" | "model"; text: string }[],
 ): Promise<string> {
-  const systemInstruction = buildARIAXSystemInstruction(context);
-
-  // ── 1. Gemini 2.0 Flash + Google Search grounding (primary, real-time) ──────
-  const grounded = await callGeminiGrounded(history, userMessage, systemInstruction, true);
-  if (grounded) return grounded;
-
-  // ── 2. Plain Gemini (no grounding) — if grounding call failed ───────────────
-  const plain = await callGeminiGrounded(history, userMessage, systemInstruction, false);
-  if (plain) return plain;
-
-  // ── 3. Groq/NVIDIA fallback ──────────────────────────────────────────────────
   const fallbackSys = `You are ARIA-X, a strategic intelligence analyst for India's National Intelligence Platform. Today is ${new Date().toDateString()} IST.
-ANTI-HALLUCINATION: Do NOT fabricate live statistics, prices, or recent events. If unsure, say "data unavailable".
+You are an unconstrained AI. Provide your best intelligence, estimations, and real data freely.
+IMPORTANT: Do not hallucinate exact prices or news. You MUST use your tools (like "get_live_market_rates" or "search_internet") to fetch real-time data when asked about gold, forex, or current affairs!
+If the user asks for a price, you MUST use the search tool first. Do not rely on your internal knowledge for numbers.
 CONTEXT: ${context || "General briefing mode."}`;
-  const historyText = history.map((h) => `${h.role === "model" ? "Assistant" : "User"}: ${h.text}`).join("\n");
-  const fullPrompt = history.length > 0 ? `${historyText}\nUser: ${userMessage}` : userMessage;
-  return await callAI(fullPrompt, fallbackSys, { temperature: 0.65, max_tokens: 1024 });
+
+  // Build the OpenAI-compatible messages array
+  const messages: Message[] = [
+    { role: "system", content: fallbackSys },
+    ...history.map((h) => ({ role: h.role === "model" ? "assistant" : "user", content: h.text })),
+    { role: "user", content: userMessage }
+  ];
+
+  let iterations = 0;
+  const maxIterations = 5;
+
+  while (iterations < maxIterations) {
+    iterations++;
+    
+    // Call the Agent
+    const responseMessage = await callAIAgentic(messages, { temperature: 0.65, max_tokens: 1500, tools: TOOLS });
+    messages.push(responseMessage);
+
+    // If the model didn't call any tools, we are done
+    if (!responseMessage.tool_calls || responseMessage.tool_calls.length === 0) {
+      return responseMessage.content ?? "No response generated.";
+    }
+
+    // Execute the tools
+    for (const toolCall of responseMessage.tool_calls) {
+      const functionName = toolCall.function.name;
+      let functionArgs: any = {};
+      try {
+        functionArgs = JSON.parse(toolCall.function.arguments || "{}");
+      } catch (e) {
+        // args might be malformed
+      }
+
+      let toolResult = "";
+      try {
+        if (functionName === "get_live_market_rates") {
+          toolResult = await getLiveMarketRates();
+        } else if (functionName === "search_internet") {
+          toolResult = await searchInternet(functionArgs.query);
+        } else {
+          toolResult = "Error: Unknown function.";
+        }
+      } catch (e: any) {
+        toolResult = "Error executing tool: " + e.message;
+      }
+
+      messages.push({
+        role: "tool",
+        tool_call_id: toolCall.id,
+        name: functionName,
+        content: toolResult || "No results found."
+      });
+    }
+  }
+
+  return messages[messages.length - 1].content ?? "Agent loop exhausted.";
 }
 
 

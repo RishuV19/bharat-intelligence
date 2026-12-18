@@ -24,34 +24,50 @@ function shuffle<T>(arr: T[]): T[] {
 }
 
 async function callGroq(prompt: string): Promise<string> {
-  if (PUBLIC_KEYS.length === 0) return "No Groq API key.";
-  const pool = shuffle(PUBLIC_KEYS);
-  let res: Response | null = null;
-  for (const key of pool) {
-    res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${key}`,
-      },
-      body: JSON.stringify({
-        model: "llama-3.3-70b-versatile",
-        messages: [
-          {
-            role: "system",
-            content: "You are India's classified strategic simulation engine. Be analytical, precise, and quantified.",
+  const sysPrompt = "You are India's classified strategic simulation engine. Be analytical, precise, and quantified.";
+  if (PUBLIC_KEYS.length > 0) {
+    const pool = shuffle(PUBLIC_KEYS).slice(0, 5);
+    for (const key of pool) {
+      try {
+        const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${key}`,
           },
-          { role: "user", content: prompt },
-        ],
-        temperature: 0.3,
-        max_tokens: 1600,
-      }),
-    });
-    if (res.status !== 429) break;
+          body: JSON.stringify({
+            model: "openai/gpt-oss-120b",
+            messages: [
+              { role: "system", content: sysPrompt },
+              { role: "user", content: prompt },
+            ],
+            temperature: 0.3,
+            max_tokens: 1600,
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const text = data.choices?.[0]?.message?.content;
+          if (text) return text;
+        }
+        if (res.status !== 429 && res.status !== 503) break;
+      } catch {
+        // fall through to server proxy
+      }
+    }
   }
-  if (!res) return "No response.";
-  const data = await res.json();
-  return data.choices?.[0]?.message?.content ?? "No response.";
+  const serverRes = await fetch("/api/ai-complete", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      system: sysPrompt,
+      messages: [{ role: "user", content: prompt }],
+      temperature: 0.3,
+      max_tokens: 1600,
+    }),
+  });
+  const serverData = await serverRes.json().catch(() => ({}));
+  return serverData.content ?? "No response.";
 }
 
 type Param = {
@@ -715,9 +731,9 @@ function RoleImpactSection({ result, domain }: { result: string; domain: DomainK
         <div className="grid grid-cols-5 gap-0" style={{ borderTop: "1px solid rgba(255,255,255,0.3)" }}>
           {roles.map((r) => (
             <div key={r.label} className="p-3 border-r last:border-r-0 flex flex-col items-center text-center" style={{ borderColor: "#E2E8F0" }}>
-              <div className="text-xl mb-1" title={r.label}>{r.icon}</div>
-              <div className="text-[10px] font-bold mb-1" style={{ color: r.color }}>{r.label}</div>
-              <div className="text-[9px] leading-relaxed text-left line-clamp-4" style={{ color: "#374151" }}>{roleImpact[r.label] ?? "..."}</div>
+              <div className="text-2xl mb-1.5" title={r.label}>{r.icon}</div>
+              <div className="text-xs font-bold mb-2" style={{ color: r.color }}>{r.label}</div>
+              <div className="text-[11px] leading-relaxed text-left" style={{ color: "#374151" }}>{roleImpact[r.label] ?? "..."}</div>
             </div>
           ))}
         </div>
@@ -845,35 +861,55 @@ interface ArticleEdge2 { from: string; to: string; label: string; }
 interface ArticleMap2 { title: string; nodes: ArticleNode2[]; edges: ArticleEdge2[]; }
 
 function ArticleRelMap({ map }: { map: ArticleMap2 }) {
-  const nodeMap: Record<string, ArticleNode2> = {};
-  map.nodes.forEach((n) => { nodeMap[n.id] = n; });
   const typeColors: Record<string, string> = { actor: "#1E40AF", event: "#D97706", impact: "#16A34A" };
+
+  // Auto-layout nodes in a circle to avoid AI-coordinate overlap
+  const W = 520, H = 300;
+  const cx = W / 2, cy = H / 2;
+  const radius = Math.min(W, H) * 0.35;
+  const layoutNodes = map.nodes.map((n, i) => {
+    const angle = (i * 2 * Math.PI) / map.nodes.length - Math.PI / 2;
+    return { ...n, lx: cx + radius * Math.cos(angle), ly: cy + radius * Math.sin(angle) };
+  });
+  const nodeMap: Record<string, typeof layoutNodes[number]> = {};
+  layoutNodes.forEach((n) => { nodeMap[n.id] = n; });
 
   return (
     <div className="rounded-xl border p-4" style={{ background: "#F8FAFC", borderColor: "#E2E8F0" }}>
       <div className="text-xs font-bold mb-3" style={{ color: "#1E293B" }}>Relationship Map: {map.title}</div>
-      <svg width="100%" viewBox="0 0 520 280" style={{ maxHeight: 280 }}>
+      <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{ maxHeight: 320 }}>
         <defs>
-          <marker id="sarrow" markerWidth="8" markerHeight="8" refX="4" refY="3" orient="auto">
+          <marker id="sarrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
             <path d="M0,0 L0,6 L8,3 z" fill="#CBD5E1" />
           </marker>
         </defs>
         {map.edges.map((e, i) => {
           const from = nodeMap[e.from], to = nodeMap[e.to];
           if (!from || !to) return null;
+          const mx = (from.lx + to.lx) / 2;
+          const my = (from.ly + to.ly) / 2;
           return (
             <g key={i}>
-              <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke="#CBD5E1" strokeWidth={1.5} markerEnd="url(#sarrow)" />
-              <text x={(from.x + to.x) / 2} y={(from.y + to.y) / 2 - 5} textAnchor="middle" fontSize={8} fill="#94A3B8">{e.label}</text>
+              <line x1={from.lx} y1={from.ly} x2={to.lx} y2={to.ly} stroke="#CBD5E1" strokeWidth={1.5} markerEnd="url(#sarrow)" />
+              <rect x={mx - 28} y={my - 9} width={56} height={14} rx={4} fill="white" opacity={0.85} />
+              <text x={mx} y={my + 1} textAnchor="middle" fontSize={9} fill="#94A3B8" fontWeight="500">{e.label}</text>
             </g>
           );
         })}
-        {map.nodes.map((n, i) => {
+        {layoutNodes.map((n, i) => {
           const color = n.color || typeColors[n.type] || "#64748B";
+          const labelLines = n.label.split(" ");
           return (
             <g key={i}>
-              <rect x={n.x - 44} y={n.y - 14} width={88} height={28} rx={8} fill={color + "18"} stroke={color} strokeWidth={1.5} />
-              <text x={n.x} y={n.y + 5} textAnchor="middle" fontSize={9} fill={color} fontWeight="600">{n.label}</text>
+              <rect x={n.lx - 52} y={n.ly - 18} width={104} height={36} rx={10} fill={color + "18"} stroke={color} strokeWidth={2} />
+              {labelLines.length > 1 ? (
+                <>
+                  <text x={n.lx} y={n.ly - 4} textAnchor="middle" fontSize={10} fill={color} fontWeight="700">{labelLines.slice(0, Math.ceil(labelLines.length / 2)).join(" ")}</text>
+                  <text x={n.lx} y={n.ly + 10} textAnchor="middle" fontSize={10} fill={color} fontWeight="700">{labelLines.slice(Math.ceil(labelLines.length / 2)).join(" ")}</text>
+                </>
+              ) : (
+                <text x={n.lx} y={n.ly + 5} textAnchor="middle" fontSize={10} fill={color} fontWeight="700">{n.label}</text>
+              )}
             </g>
           );
         })}
@@ -1030,9 +1066,9 @@ function ArticleAnalysisLab({ domain }: { domain: DomainKey }) {
               <div className="grid grid-cols-5">
                 {roles.map((r) => (
                   <div key={r.label} className="p-3 border-r last:border-r-0 flex flex-col items-center text-center" style={{ borderColor: "#E2E8F0", flex: 1 }}>
-                    <div className="text-xl mb-1">{r.icon}</div>
-                    <div className="text-[10px] font-bold mb-1" style={{ color: r.color }}>{r.label}</div>
-                    <div className="text-[9px] leading-relaxed text-left line-clamp-4" style={{ color: "#374151" }}>{roleImpacts[r.label] ?? "..."}</div>
+                    <div className="text-2xl mb-1.5" title={r.label}>{r.icon}</div>
+                    <div className="text-xs font-bold mb-2" style={{ color: r.color }}>{r.label}</div>
+                    <div className="text-[11px] leading-relaxed text-left" style={{ color: "#374151" }}>{roleImpacts[r.label] ?? "..."}</div>
                   </div>
                 ))}
               </div>

@@ -69,8 +69,15 @@ export async function GET(req: NextRequest) {
 
     try {
         const analysis = await analyzeDomainNews(domain, articles);
+        const relevantIndices = analysis.relevantArticleIndices;
+        
+        let finalArticles = articles;
+        if (relevantIndices && Array.isArray(relevantIndices)) {
+            finalArticles = relevantIndices.map((i) => articles[i]).filter(Boolean);
+        }
+
         return NextResponse.json({
-            articles: articles.slice(0, 10),
+            articles: finalArticles.slice(0, 10),
             entities: analysis.entities ?? [],
             edges: analysis.edges ?? [],
             insights: analysis.insights ?? null,

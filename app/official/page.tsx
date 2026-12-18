@@ -55,7 +55,9 @@ import {
   DataCredibilityFooter,
 } from "./SimBoard";
 import CitizenReportsPanel from "./CitizenReportsPanel";
-import { Link as LinkIcon, Bot, Globe, Newspaper, FlaskConical, Users, LayoutDashboard as DashboardIcon, LogOut, Search, CheckCircle2, AlertTriangle, Circle, Map, CloudLightning, Radio, Landmark, BarChart2, ClipboardList, Share2, Target, Brain, Zap, X, Check, MapPin, Leaf } from "lucide-react";
+import { Link as LinkIcon, Bot, Globe, Newspaper, FlaskConical, Users, LayoutDashboard as DashboardIcon, LogOut, Search, CheckCircle2, AlertTriangle, Circle, Map, CloudLightning, Radio, Landmark, BarChart2, ClipboardList, Share2, Target, Brain, Zap, X, Check, MapPin, Leaf, Fuel, Handshake, Cpu, TrendingDown, ShieldAlert, Rocket, Monitor, PackageX, CloudRain, Sun, Waves, Building2, Hospital, BookOpen, Copy, Download, RefreshCw, RotateCcw } from "lucide-react";
+
+const IconMap: Record<string, React.FC<any>> = { Fuel, Handshake, Cpu, Zap, Landmark, TrendingDown, ShieldAlert, Rocket, Monitor, Bot, PackageX, CloudRain, Sun, Waves, Building2, Hospital, BookOpen };
 
 // Dynamic imports to avoid SSR issues
 const MapView = dynamic(() => import("./MapView"), {
@@ -486,8 +488,9 @@ function CausalChainCard({ domain, causalChain }: { domain: DomainKey; causalCha
     <motion.div
       className="mt-3 rounded-2xl overflow-hidden relative"
       style={{
-        background: "#06B6D4",
-        boxShadow: "0 4px 24px rgba(6,182,212,0.35), 0 1px 4px rgba(6,182,212,0.2)",
+        background: "linear-gradient(135deg, #0F172A 0%, #164E63 100%)",
+        border: "1px solid rgba(34, 211, 238, 0.3)",
+        boxShadow: "0 8px 28px rgba(15, 23, 42, 0.22)",
       }}
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
@@ -496,24 +499,27 @@ function CausalChainCard({ domain, causalChain }: { domain: DomainKey; causalCha
       {/* Summary header — always visible, click to expand */}
       <button
         onClick={() => setExpanded(v => !v)}
-        className="w-full text-left px-4 py-3 flex items-start gap-3 relative z-10"
+        className="w-full text-left px-4 py-3 flex items-start gap-3 relative z-10 hover:bg-white/5 transition-colors"
       >
         <div className="flex-shrink-0 mt-0.5">
-          <div className="w-7 h-7 rounded-full flex items-center justify-center" style={{ background: "rgba(15,23,42,0.05)", border: "1px solid rgba(15,23,42,0.1)", color: "#0F172A" }}>
+          <div className="w-7 h-7 rounded-full flex items-center justify-center" style={{ background: "rgba(34, 211, 238, 0.16)", border: "1px solid rgba(34, 211, 238, 0.35)", color: "#67E8F9" }}>
             <LinkIcon style={{ width: 14, height: 14 }} />
           </div>
         </div>
         <div className="flex-1 min-w-0">
-          <div className="text-xs font-bold mb-0.5 uppercase tracking-wide flex items-center gap-2" style={{ color: "rgba(15,23,42,0.75)" }}>
+          <div className="text-xs font-bold mb-0.5 uppercase tracking-wide flex items-center gap-2" style={{ color: "#67E8F9" }}>
             Causal Chain Analysis
-            <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold" style={{ background: "rgba(15,23,42,0.1)", color: "#0F172A", border: "1px solid rgba(15,23,42,0.2)" }}>LIVE</span>
+            <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold flex items-center gap-1" style={{ background: "rgba(16, 185, 129, 0.2)", color: "#6EE7B7", border: "1px solid rgba(16, 185, 129, 0.35)" }}>
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse inline-block" />
+              LIVE
+            </span>
           </div>
-          <div className="text-sm font-semibold leading-snug" style={{ color: "#0F172A" }}>
+          <div className="text-sm font-medium leading-snug text-slate-100">
             {summaryText}
           </div>
         </div>
-        <div className="flex-shrink-0 text-lg mt-0.5" style={{ color: "rgba(15,23,42,0.7)" }}>
-          {expanded ? "▲" : "▼"}
+        <div className="flex-shrink-0 text-xs font-semibold px-2 py-1 rounded-md mt-0.5" style={{ background: "rgba(255,255,255,0.08)", color: "#E2E8F0" }}>
+          {expanded ? "Hide Charts ▲" : "Breakdown ▼"}
         </div>
       </button>
 
@@ -690,14 +696,15 @@ function Chatbot({ domain, context }: { domain: DomainKey; context: string }) {
   const [msgs, setMsgs] = useState<ChatMessage[]>([]);
   const [inp, setInp] = useState("");
   const [loading, setLoading] = useState(false);
+  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [msgs]);
 
-  async function send() {
-    if (!inp.trim() || loading) return;
-    const userMsg = inp.trim();
+  async function sendPrompt(promptText: string) {
+    if (!promptText.trim() || loading) return;
+    const userMsg = promptText.trim();
     setInp("");
     setMsgs((p) => [...p, { role: "user", text: userMsg }]);
     setLoading(true);
@@ -737,19 +744,47 @@ CRITICAL INSTRUCTION: For domain-related questions, use this EXACT structured fo
 - [Indicator 2]: threshold [value]
 
 **CONFIDENCE SCORE: [X]%** | Based on: [data sources used, all from 2020–2026]`;
-      const pool = shuffle(PUBLIC_GROQ_KEYS);
-      let res: Response | null = null;
+      const pool = shuffle(PUBLIC_GROQ_KEYS).slice(0, 5);
+      let replyText: string | null = null;
       for (const apiKey of pool) {
-        res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        try {
+          const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${apiKey}`,
+            },
+            body: JSON.stringify({
+              model: "openai/gpt-oss-120b",
+              messages: [
+                { role: "system", content: systemPrompt },
+                ...msgs.map((m) => ({
+                  role: m.role === "assistant" ? "assistant" : "user",
+                  content: m.text,
+                })),
+                { role: "user", content: userMsg },
+              ],
+              temperature: 0.4,
+              max_tokens: 1200,
+            }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            replyText = data.choices?.[0]?.message?.content ?? null;
+            if (replyText) break;
+          }
+          if (res.status !== 429 && res.status !== 503) break;
+        } catch {
+          // fall through to server proxy
+        }
+      }
+      if (!replyText) {
+        const srvRes = await fetch("/api/ai-complete", {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${apiKey}`,
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            model: "llama-3.3-70b-versatile",
+            system: systemPrompt,
             messages: [
-              { role: "system", content: systemPrompt },
               ...msgs.map((m) => ({
                 role: m.role === "assistant" ? "assistant" : "user",
                 content: m.text,
@@ -760,18 +795,16 @@ CRITICAL INSTRUCTION: For domain-related questions, use this EXACT structured fo
             max_tokens: 1200,
           }),
         });
-        if (res.status === 429) {
-          console.warn("ARIA: Groq key rate-limited, trying next");
-        }
-        if (res.status !== 429) break;
+        if (!srvRes.ok) throw new Error(`API ${srvRes.status}`);
+        const srvData = await srvRes.json();
+        replyText = srvData.content ?? null;
       }
-      if (!res || !res.ok) throw new Error(`API ${res?.status}`);
-      const data = await res.json();
+      if (!replyText) throw new Error("Empty AI response");
       setMsgs((p) => [
         ...p,
         {
           role: "assistant",
-          text: data.choices?.[0]?.message?.content ?? "No response.",
+          text: replyText,
         },
       ]);
     } catch (err) {
@@ -785,7 +818,13 @@ CRITICAL INSTRUCTION: For domain-related questions, use this EXACT structured fo
     }
     setLoading(false);
   }
+  const send = () => sendPrompt(inp);
   const cfg = DOMAIN_CONFIG[domain];
+  const quickPrompts = [
+    `Top 3 ${cfg.label} risks for India right now`,
+    `90-day strategic outlook in ${cfg.label}`,
+    `Priority policy action to mitigate ${cfg.label} threats`,
+  ];
   return (
     <>
       <motion.button
@@ -828,19 +867,43 @@ CRITICAL INSTRUCTION: For domain-related questions, use this EXACT structured fo
                   {cfg.label} domain active
                 </div>
               </div>
-              <div className="ml-auto w-2 h-2 rounded-full bg-green-400 animate-pulse" />
+              <div className="ml-auto flex items-center gap-2">
+                {msgs.length > 0 && (
+                  <button
+                    onClick={() => setMsgs([])}
+                    className="p-1 rounded hover:bg-white/15 text-blue-100 transition-colors"
+                    title="Clear conversation"
+                    aria-label="Clear conversation"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
+              </div>
             </div>
             <div
               className="flex-1 overflow-y-auto p-3 space-y-2"
               style={{ background: "#F8FAFC" }}
             >
               {!msgs.length && (
-                <div
-                  className="text-xs px-3 py-2 rounded-lg"
-                  style={{ background: "#EFF6FF", color: "#1E40AF" }}
-                >
-                  Ask me anything about <strong>{cfg.label}</strong>{" "}
-                  intelligence.
+                <div className="space-y-2">
+                  <div
+                    className="text-xs px-3 py-2 rounded-lg"
+                    style={{ background: "#EFF6FF", color: "#1E40AF" }}
+                  >
+                    Ask anything about <strong>{cfg.label}</strong> intelligence, or start with a quick brief:
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    {quickPrompts.map((qp) => (
+                      <button
+                        key={qp}
+                        onClick={() => sendPrompt(qp)}
+                        className="text-left text-[11px] px-3 py-2 rounded-lg bg-white border border-slate-200 text-slate-700 hover:border-blue-400 hover:bg-blue-50/60 transition-all font-medium"
+                      >
+                        ✦ {qp}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
               {msgs.map((m, i) => (
@@ -849,7 +912,7 @@ CRITICAL INSTRUCTION: For domain-related questions, use this EXACT structured fo
                   className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
                 >
                   <div
-                    className="max-w-[85%] px-3 py-2 rounded-xl text-xs leading-relaxed"
+                    className="max-w-[85%] px-3 py-2 rounded-xl text-xs leading-relaxed relative group"
                     style={{
                       background: m.role === "user" ? "#1E40AF" : "white",
                       color: m.role === "user" ? "white" : "#1E293B",
@@ -858,7 +921,21 @@ CRITICAL INSTRUCTION: For domain-related questions, use this EXACT structured fo
                     }}
                   >
                     {m.role === "assistant" ? (
-                      <div dangerouslySetInnerHTML={{ __html: renderMarkdown(m.text) }} />
+                      <>
+                        <div dangerouslySetInnerHTML={{ __html: renderMarkdown(m.text) }} />
+                        <button
+                          onClick={() => {
+                            navigator.clipboard?.writeText(m.text);
+                            setCopiedIdx(i);
+                            setTimeout(() => setCopiedIdx(null), 1500);
+                          }}
+                          className="mt-1.5 inline-flex items-center gap-1 text-[10px] text-slate-400 hover:text-blue-600 transition-colors"
+                          title="Copy reply"
+                        >
+                          {copiedIdx === i ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                          {copiedIdx === i ? "Copied" : "Copy"}
+                        </button>
+                      </>
                     ) : (
                       m.text
                     )}
@@ -886,11 +963,16 @@ CRITICAL INSTRUCTION: For domain-related questions, use this EXACT structured fo
               style={{ borderColor: "#E2E8F0" }}
             >
               <input
+                id="aria-copilot-input"
+                name="aria-copilot-input"
                 value={inp}
                 onChange={(e) => setInp(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && send()}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") send();
+                  if (e.key === "Escape") setOpen(false);
+                }}
                 placeholder={`Ask about ${cfg.label}…`}
-                className="flex-1 px-3 py-2 rounded-lg text-xs outline-none"
+                className="flex-1 px-3 py-2 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500/20"
                 style={{ background: "#F8FAFC", border: "1px solid #E2E8F0" }}
               />
               <button
@@ -1139,7 +1221,7 @@ function OverviewDashboard({ onSelectDomain }: { onSelectDomain: (d: DomainKey) 
 
       {/* Key Articles Grid */}
       <div>
-        <div className="text-xs font-bold mb-3 flex items-center gap-1.5" style={{ color: "#1E293B" }}><Newspaper className="w-3.5 h-3.5 text-slate-600" /> Most Impactful Current Events (March 2026)</div>
+        <div className="text-xs font-bold mb-3 flex items-center gap-1.5" style={{ color: "#1E293B" }}><Newspaper className="w-3.5 h-3.5 text-slate-600" /> Strategic Event Pulse — Multi-Domain</div>
         <div className="grid grid-cols-2 gap-3">
           {OVERVIEW_ARTICLES.map((a, i) => (
             <motion.div
@@ -1472,6 +1554,8 @@ function MailInbox() {
 
 // ─── Main Dashboard ───────────────────────────────────────────────────────
 export default function OfficialDashboard() {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
   // Structural Toggles
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isFeedOpen, setIsFeedOpen] = useState(true);
@@ -1489,6 +1573,20 @@ export default function OfficialDashboard() {
     "Economy" | "Defense" | "Technology" | "Climate"
   >("Economy");
   const [searchQ, setSearchQ] = useState("");
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      } else if (e.key === "Escape" && document.activeElement === searchInputRef.current) {
+        setSearchQ("");
+        searchInputRef.current?.blur();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   const [activeTab, setActiveTab] = useState<"dashboard" | "feedback" | "mail">(
     "dashboard",
   );
@@ -1501,6 +1599,26 @@ export default function OfficialDashboard() {
 
   const [articleContext, setArticleContext] = useState<{ title: string; description: string | null; domain: string } | null>(null);
   const [showApiDropdown, setShowApiDropdown] = useState(false);
+
+  const [showDetailedDetails, setShowDetailedDetails] = useState(false);
+  const [detailedAnalysisText, setDetailedAnalysisText] = useState<string | null>(null);
+  const [loadingAnalysis, setLoadingAnalysis] = useState(false);
+  const [copiedBrief, setCopiedBrief] = useState(false);
+  const [openComplaintsCount, setOpenComplaintsCount] = useState<number | null>(null);
+  const [apiHealth, setApiHealth] = useState<{
+    news: "ok" | "error";
+    worldbank: "ok" | "error";
+    heatmap: "ok" | "error";
+    schemes: "ok" | "error";
+    lastUpdated: string | null;
+  }>({
+    news: "ok",
+    worldbank: "ok",
+    heatmap: "ok",
+    schemes: "ok",
+    lastUpdated: null,
+  });
+
   const cfg = DOMAIN_CONFIG[activeDomain];
   // Uses real-time fetched data if available, otherwise falls back flawlessly to static
   const heatmap =
@@ -1519,6 +1637,75 @@ export default function OfficialDashboard() {
   const metrics = INDIA_METRICS[activeDomain] ?? INDIA_METRICS.geopolitics;
   const impactCards = IMPACT_CARDS[activeDomain] ?? IMPACT_CARDS.geopolitics;
 
+  const handleViewDetailedAnalysis = async () => {
+    setShowDetailedDetails(v => !v);
+    if (!showDetailedDetails) {
+      if (detailedAnalysisText || loadingAnalysis) return;
+      setLoadingAnalysis(true);
+
+      // Aggregate every visible map data point for analysis
+      const relationsStr = relations
+        .map(r => `  • ${r.country} | ${r.category} | ${r.share}% share${r.badge ? ` [${r.badge}]` : ""}`)
+        .join("\n");
+      const networkStr = network.edges
+        .map(e => `  • ${e.source} → ${e.target} (${e.label}, weight ${e.weight})`)
+        .join("\n");
+      const heatmapStr = heatmap
+        .map((h: { label: string; score: number; trend: string }) => `  • ${h.label}: score ${h.score}/100, trend: ${h.trend}`)
+        .join("\n");
+      const metricsStr = metrics
+        .map(m => `  • ${m.label}: ${m.score}/100 (simulated: ${m.simScore})`)
+        .join("\n");
+
+      const systemPrompt = `You are a senior strategic intelligence analyst writing classified briefings for India's National Security Council. Your analysis is rigorous, quantified, and structured. Use professional intelligence language — no simplifications. Format with clear sections.`;
+
+      const eventBlock = articleContext
+        ? `\n== FOCUS EVENT UNDER ANALYSIS ==\nTitle: ${articleContext.title}\nSummary: ${articleContext.description ?? "N/A"}\n`
+        : "";
+
+      const userPrompt = `Perform a comprehensive strategic intelligence assessment of India's current ${activeDomain.toUpperCase()} domain map.
+${eventBlock}
+== MAP SNAPSHOT: BILATERAL RELATIONS ==
+${relationsStr}
+
+== MAP SNAPSHOT: ACTOR NETWORK EDGES ==
+${networkStr}
+
+== MAP SNAPSHOT: HEATMAP INDICATORS ==
+${heatmapStr}
+
+== MAP SNAPSHOT: STRATEGIC METRICS ==
+${metricsStr}
+
+Based exclusively on the data above (the live map currently on screen), produce a structured intelligence brief with these sections:
+1. **MAP SITUATION ASSESSMENT** — Analyse what the map currently shows. Which actors dominate? What is the structural topology of India's position?
+2. **CRITICAL RELATIONSHIPS** — Dissect each key bilateral/multi-lateral relationship. Quantify risk and strategic value.
+3. **THREAT VECTORS** — Identify the top 2–3 most dangerous trends emerging from these relations.
+4. **STRATEGIC OUTLOOK (90-day)** — What should policymakers expect next, based on current trajectories?
+5. **RECOMMENDED PRIORITY ACTION** — Single most urgent strategic action India should take.
+
+Be specific, use the data, and cite scores/weights where relevant.`;
+
+      try {
+        const res = await fetch("/api/ai-complete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            system: systemPrompt,
+            messages: [{ role: "user", content: userPrompt }],
+            temperature: 0.3,
+            max_tokens: 900,
+          }),
+        });
+        const data = await res.json();
+        setDetailedAnalysisText(data.content || "Analysis unavailable.");
+      } catch {
+        setDetailedAnalysisText("Failed to load analysis. Please retry.");
+      }
+      setLoadingAnalysis(false);
+    }
+  };
+
   const fetchData = useCallback(async (domain: DomainKey) => {
     setLoading(true);
     setDomainData(null);
@@ -1535,6 +1722,8 @@ export default function OfficialDashboard() {
         // Safe fetch for real-time heatmap data
         fetch(`/api/heatmap?domain=${domain}`).catch(() => null),
       ]);
+      setDetailedAnalysisText(null);
+      setShowDetailedDetails(false);
       const news = await newsRes.json();
       const chart = await chartRes.json();
       const schemesData = await schemesRes.json();
@@ -1556,6 +1745,13 @@ export default function OfficialDashboard() {
       );
       setSchemes((schemesData.schemes ?? []).slice(0, 3));
       if (heatmapData?.data) setLiveHeatmap(heatmapData.data);
+      setApiHealth({
+        news: newsRes.ok ? "ok" : "error",
+        worldbank: chartRes.ok ? "ok" : "error",
+        heatmap: heatmapRes?.ok ? "ok" : "error",
+        schemes: schemesRes.ok ? "ok" : "error",
+        lastUpdated: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+      });
     } catch {
       setDomainData({
         articles: [],
@@ -1563,9 +1759,23 @@ export default function OfficialDashboard() {
         causalChain: "",
         riskScore: 0,
       });
+      setApiHealth((prev) => ({ ...prev, news: "error", worldbank: "error" }));
     }
     setLoading(false);
   }, []);
+
+  useEffect(() => {
+    fetch("/api/complaints")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const list = Array.isArray(d?.all) ? d.all : Array.isArray(d?.complaints) ? d.complaints : null;
+        if (list) {
+          const open = list.filter((c: { status?: string }) => c.status !== "Resolved").length;
+          setOpenComplaintsCount(open);
+        }
+      })
+      .catch(() => {});
+  }, [activeTab]);
 
   useEffect(() => {
     fetchData(activeDomain);
@@ -1598,6 +1808,14 @@ export default function OfficialDashboard() {
   ];
   const riskBadge = domainData ? riskBg(domainData.riskScore) : null;
 
+  if (!mounted) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-[#f8fafc] text-slate-500 text-sm">
+        Loading Bharat Intelligence Official Dashboard...
+      </div>
+    );
+  }
+
   return (
     <div
       className="flex flex-col h-screen overflow-hidden relative"
@@ -1605,11 +1823,17 @@ export default function OfficialDashboard() {
         backgroundColor: "#f8fafc",
         backgroundImage: `radial-gradient(at 40% 20%, rgba(28, 100, 242, 0.08) 0px, transparent 50%),
                           radial-gradient(at 80% 0%, rgba(16, 185, 129, 0.08) 0px, transparent 50%),
-                          radial-gradient(at 0% 50%, rgba(244, 63, 94, 0.05) 0px, transparent 50%),
-                          url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%2364748b' fill-opacity='0.08'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`,
+                          radial-gradient(at 0% 50%, rgba(244, 63, 94, 0.05) 0px, transparent 50%)`,
         color: "#1E293B",
       }}
     >
+      {/* Subtle State Emblem of India Watermark */}
+      <img
+        src="/emblem-india.svg"
+        alt=""
+        aria-hidden="true"
+        className="pointer-events-none select-none fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[360px] h-auto opacity-[0.04] z-0"
+      />
       {/* ── HEADER ─────────────────────────────────────────────────────────── */}
       <header
         className="mx-4 mt-4 mb-2 rounded-2xl"
@@ -1651,7 +1875,7 @@ export default function OfficialDashboard() {
             )}
             <span className="text-xl">
               <img
-                src="https://upload.wikimedia.org/wikipedia/commons/5/55/Emblem_of_India.svg"
+                src="/emblem-india.svg"
                 alt="State Emblem of India"
                 style={{ width: "24px", height: "auto", objectFit: "contain" }}
               />
@@ -1720,13 +1944,14 @@ export default function OfficialDashboard() {
                     <div
                       className="w-3 h-3 rounded-full bg-cover ml-1"
                       style={{
-                        backgroundImage:
-                          "url('https://upload.wikimedia.org/wikipedia/en/thumb/4/41/Flag_of_India.svg/1200px-Flag_of_India.svg.png')",
+                        backgroundImage: "url('/flag-india.svg')",
                       }}
                     />
                   )}
                   {id === "feedback" && (
-                    <span className="ml-1 w-4 h-4 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center">!</span>
+                    <span className="ml-1 min-w-[18px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center">
+                      {openComplaintsCount !== null ? openComplaintsCount : "!"}
+                    </span>
                   )}
                 </button>
               ))}
@@ -1751,51 +1976,96 @@ export default function OfficialDashboard() {
         <div className="flex items-center gap-3 px-5 py-2">
           {mainTab === "intelligence" && (
             <div
-              className="flex items-center gap-2 flex-1 rounded-lg px-3 py-1.5"
+              className="flex items-center gap-2 flex-1 rounded-lg px-3 py-1.5 focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-400 transition-all"
               style={{ background: "#F8FAFC", border: "1px solid #E2E8F0" }}
             >
-              <Search className="w-4 h-4 text-slate-400" />
+              <Search className="w-4 h-4 text-slate-400 flex-shrink-0" />
               <input
+                ref={searchInputRef}
+                id="official-global-search"
+                name="official-global-search"
+                aria-label="Search country, policy, trade route, event, or economic indicator"
                 value={searchQ}
                 onChange={(e) => setSearchQ(e.target.value)}
-                placeholder="Search country, policy, trade route, event, economic indicator…"
+                placeholder="Filter live feed, bilateral relations, and intelligence indicators…"
                 className="flex-1 text-xs outline-none bg-transparent"
                 style={{ color: "#334155" }}
               />
+              {!searchQ.trim() && (
+                <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-white border border-slate-200 rounded">
+                  Ctrl K
+                </kbd>
+              )}
+              {searchQ.trim() && (
+                <div className="flex items-center gap-1.5 flex-shrink-0">
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">
+                    {filteredArticles.length} match{filteredArticles.length === 1 ? "" : "es"}
+                  </span>
+                  <button
+                    onClick={() => setSearchQ("")}
+                    className="p-0.5 rounded hover:bg-slate-200 text-slate-400 hover:text-slate-700 transition-colors"
+                    title="Clear search"
+                    aria-label="Clear search"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
             </div>
           )}
           <div
             className={`flex items-center gap-2 flex-shrink-0 ${mainTab !== "intelligence" ? "w-full justify-end" : ""}`}
           >
-            {/* Collapsible API status dropdown */}
+            {/* Collapsible live API status dropdown */}
             <div className="relative">
               <button
                 onClick={() => setShowApiDropdown(v => !v)}
                 onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setTimeout(() => setShowApiDropdown(false), 150); }}
                 className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all"
-                style={{ background: "rgba(34,197,94,0.1)", color: "#166534", border: "1px solid rgba(34,197,94,0.3)" }}
+                style={{
+                  background: apiHealth.news === "ok" && apiHealth.worldbank === "ok" ? "rgba(34,197,94,0.1)" : "rgba(245,158,11,0.12)",
+                  color: apiHealth.news === "ok" && apiHealth.worldbank === "ok" ? "#166534" : "#92400E",
+                  border: apiHealth.news === "ok" && apiHealth.worldbank === "ok" ? "1px solid rgba(34,197,94,0.3)" : "1px solid rgba(245,158,11,0.3)",
+                }}
               >
-                <span className="w-1.5 h-1.5 rounded-full bg-green-500 inline-block" />
-                Connected
+                <span className={`w-1.5 h-1.5 rounded-full inline-block ${loading ? "bg-amber-400 animate-pulse" : apiHealth.news === "ok" ? "bg-green-500" : "bg-amber-500"}`} />
+                {loading ? "Syncing..." : "Connected"}
                 <span style={{ fontSize: 9 }}>{showApiDropdown ? "▲" : "▾"}</span>
               </button>
               {showApiDropdown && (
                 <div
                   className="absolute right-0 top-8 z-50 rounded-xl shadow-xl border"
-                  style={{ background: "white", borderColor: "#E2E8F0", minWidth: 220, padding: "8px 0" }}
+                  style={{ background: "white", borderColor: "#E2E8F0", minWidth: 245, padding: "8px 0" }}
                 >
+                  <div className="px-4 py-1.5 border-b border-slate-100 flex items-center justify-between text-[10px] text-slate-400">
+                    <span>{apiHealth.lastUpdated ? `Synced ${apiHealth.lastUpdated}` : "Checking feeds..."}</span>
+                    <button
+                      onClick={() => fetchData(activeDomain)}
+                      className="text-blue-600 hover:underline font-semibold flex items-center gap-1"
+                    >
+                      <RefreshCw className="w-2.5 h-2.5" /> Sync
+                    </button>
+                  </div>
                   {[
-                    { label: "IMF API", status: "Connected", color: "#22C55E", icon: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> },
-                    { label: "World Bank", status: "Connected", color: "#22C55E", icon: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> },
-                    { label: "Defense Feed", status: "Active", color: "#F97316", icon: <Circle className="w-3.5 h-3.5 text-orange-400" /> },
-                    { label: "Trade Data", status: "Delayed", color: "#EF4444", icon: <AlertTriangle className="w-3.5 h-3.5 text-red-500" /> },
-                  ].map(({ label, status, color, icon }) => (
+                    { label: "Live News & AI", ok: apiHealth.news === "ok" },
+                    { label: "World Bank API", ok: apiHealth.worldbank === "ok" },
+                    { label: "Heatmap Matrix", ok: apiHealth.heatmap === "ok" },
+                    { label: "Schemes Registry", ok: apiHealth.schemes === "ok" },
+                  ].map(({ label, ok }) => (
                     <div key={label} className="flex items-center justify-between px-4 py-2 hover:bg-gray-50 transition-colors">
                       <div className="flex items-center gap-2">
-                        <span className="flex items-center">{icon}</span>
+                        {ok ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> : <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />}
                         <span className="text-xs font-medium" style={{ color: "#1E293B" }}>{label}</span>
                       </div>
-                      <span className="text-xs font-semibold px-2 py-0.5 rounded-full" style={{ background: `${color}15`, color }}>{status}</span>
+                      <span
+                        className="text-[11px] font-semibold px-2 py-0.5 rounded-full"
+                        style={{
+                          background: ok ? "#ECFDF5" : "#FEF3C7",
+                          color: ok ? "#059669" : "#D97706",
+                        }}
+                      >
+                        {ok ? "Healthy" : "Degraded"}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -1943,12 +2213,38 @@ export default function OfficialDashboard() {
                 {feedSection === "news" && (
                 <div className="px-4 pt-4 pb-2">
                   <div
-                    className="text-xs font-bold mb-3"
+                    className="flex items-center justify-between mb-3"
                     style={{ color: "#1E293B" }}
                   >
-                    <span className="flex items-center gap-1.5"><Radio className="w-3.5 h-3.5 text-blue-600" /> Real-Time Intelligence Feed</span>
-                    <span className="ml-2 text-[9px] px-1.5 py-0.5 rounded font-semibold" style={{ background: "#EFF6FF", color: "#1E40AF" }}>LIVE</span>
+                    <span className="flex items-center gap-1.5 text-xs font-bold">
+                      <Radio className="w-3.5 h-3.5 text-blue-600" />
+                      Real-Time Feed
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-semibold text-slate-400">
+                        {filteredArticles.length}
+                      </span>
+                      <span className="text-[9px] px-1.5 py-0.5 rounded font-semibold flex items-center gap-1" style={{ background: "#EFF6FF", color: "#1E40AF" }}>
+                        <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse inline-block" />
+                        LIVE
+                      </span>
+                    </div>
                   </div>
+                  {!loading && filteredArticles.length === 0 && (
+                    <div className="rounded-xl p-4 border border-dashed border-slate-200 text-center bg-slate-50/70">
+                      <div className="text-xs font-medium text-slate-500 mb-2">
+                        No articles match &ldquo;{searchQ}&rdquo;
+                      </div>
+                      {searchQ && (
+                        <button
+                          onClick={() => setSearchQ("")}
+                          className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors"
+                        >
+                          Clear filter
+                        </button>
+                      )}
+                    </div>
+                  )}
                   {loading
                     ? [0, 1, 2, 3].map((i) => (
                       <div
@@ -2026,28 +2322,29 @@ export default function OfficialDashboard() {
                             </span>
                           </div>
                           <div className="flex items-center gap-1 ml-0 mt-1.5">
-                            {[ {ic: <BarChart2 className="w-3.5 h-3.5" />, key: "chart"}, {ic: <Share2 className="w-3.5 h-3.5" />, key: "link"}, {ic: <ClipboardList className="w-3.5 h-3.5" />, key: "list"}, {ic: <Search className="w-3.5 h-3.5" />, key: "search"} ].map(({ ic, key }) => (
-                              <button
-                                key={key}
-                                className="text-xs w-6 h-6 rounded flex items-center justify-center hover:bg-gray-100 text-slate-500"
-                                title="Action"
-                              >
-                                {ic}
-                              </button>
-                            ))}
                             <span
                               className="text-[10px] ml-1"
                               style={{ color: "#94A3B8" }}
                             >
                               {minsAgo[i % minsAgo.length]}m ago
                             </span>
-                            <span
-                              className="text-[10px] ml-auto font-medium cursor-help"
-                              style={{ color: "#1E40AF" }}
-                              title="This event may affect both sides of the relationship proportionally."
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setArticleContext({ title: a.title, description: a.description, domain: activeDomain });
+                                setDetailedAnalysisText(null);
+                                setShowDetailedDetails(false);
+                                setSimulated(true);
+                              }}
+                              className="text-[10px] ml-auto font-semibold cursor-pointer px-2 py-0.5 rounded-md transition-colors"
+                              style={{
+                                color: articleContext?.title === a.title ? "white" : "#1E40AF",
+                                background: articleContext?.title === a.title ? "#1E40AF" : "#EFF6FF",
+                              }}
+                              title="Analyse this article on the map"
                             >
-                              + Analyse
-                            </span>
+                              {articleContext?.title === a.title ? "✓ Analysing" : "+ Analyse"}
+                            </button>
                           </div>
                         </motion.div>
                       );
@@ -2161,18 +2458,34 @@ export default function OfficialDashboard() {
               {/* Strategic Heatmap Updated UI */}
               <div className="bg-transparent mb-2 relative z-30">
                 <div className="flex items-center justify-between mb-3">
-                  <div
-                    className="font-semibold text-sm"
-                    style={{ color: "#1E293B" }}
-                  >
-                    Strategic Heatmap Overview
+                  <div className="flex items-center gap-2.5">
+                    <div
+                      className="font-semibold text-sm"
+                      style={{ color: "#1E293B" }}
+                    >
+                      Strategic Heatmap Overview
+                    </div>
+                    {domainData && domainData.riskScore > 0 && (
+                      <span
+                        className="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                        style={{
+                          background: domainData.riskScore >= 75 ? "#FEF2F2" : domainData.riskScore >= 50 ? "#FFF7ED" : "#ECFDF5",
+                          color: domainData.riskScore >= 75 ? "#DC2626" : domainData.riskScore >= 50 ? "#D97706" : "#059669",
+                          border: `1px solid ${domainData.riskScore >= 75 ? "#FECACA" : domainData.riskScore >= 50 ? "#FED7AA" : "#A7F3D0"}`,
+                        }}
+                      >
+                        Domain Risk: {domainData.riskScore}/100 ({getRiskLabel(domainData.riskScore)})
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => { fetchData(activeDomain); setArticleContext(null); }}
-                      className="flex items-center gap-1 text-xs px-2 py-1 bg-white border rounded shadow-sm hover:bg-gray-50 text-gray-700"
+                      disabled={loading}
+                      className="flex items-center gap-1.5 text-xs px-2.5 py-1 bg-white border rounded-lg shadow-sm hover:bg-gray-50 text-gray-700 disabled:opacity-50 transition-all"
                     >
-                      ↻ Refresh
+                      <RefreshCw className={`w-3 h-3 ${loading ? "animate-spin" : ""}`} />
+                      {loading ? "Refreshing" : "Refresh"}
                     </button>
                   </div>
                 </div>
@@ -2308,6 +2621,28 @@ export default function OfficialDashboard() {
                     ))}
                   </div>
                 </div>
+                {articleContext && (
+                  <div className="mb-3 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-blue-50/90 border border-blue-200 text-xs">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="px-1.5 py-0.5 rounded bg-blue-600 text-white text-[9px] font-bold uppercase flex-shrink-0">
+                        Event Focus
+                      </span>
+                      <span className="font-semibold text-blue-950 truncate">
+                        {articleContext.title}
+                      </span>
+                    </div>
+                    <button
+                      onClick={() => {
+                        setArticleContext(null);
+                        setDetailedAnalysisText(null);
+                        setShowDetailedDetails(false);
+                      }}
+                      className="flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:text-blue-900 flex-shrink-0 px-2 py-0.5 rounded hover:bg-blue-100 transition-colors"
+                    >
+                      Reset <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                )}
                 <MapView domain={activeDomain} simulated={simulated} articleContext={articleContext} />
                 {/* Simulation toggle */}
                 <div
@@ -2336,14 +2671,78 @@ export default function OfficialDashboard() {
                       <span className="flex items-center gap-1.5"><Zap className="w-3.5 h-3.5" /> Simulated Impact</span>
                     </button>
                   </div>
-                  <a
-                    href="#"
-                    className="text-xs font-medium"
-                    style={{ color: "#1E40AF" }}
+                  <button
+                    onClick={handleViewDetailedAnalysis}
+                    className="text-xs font-medium hover:underline"
+                    style={{ color: "#1E40AF", border: "none", background: "none" }}
                   >
                     View Detailed Analysis →
-                  </a>
+                  </button>
                 </div>
+                
+                <AnimatePresence>
+                  {showDetailedDetails && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={{ opacity: 0, height: 0 }}
+                      className="mt-3 rounded-xl overflow-hidden"
+                      style={{ background: "linear-gradient(135deg,#0F172A,#1E3A5F)", border: "1px solid #1E40AF" }}
+                    >
+                      <div className="flex items-center gap-2 px-4 py-2.5" style={{ borderBottom: "1px solid rgba(59,130,246,0.3)" }}>
+                        <Brain className="w-4 h-4 text-blue-400" />
+                        <span className="text-xs font-bold tracking-wide" style={{ color: "#93C5FD" }}>STRATEGIC INTELLIGENCE BRIEF — {cfg.label.toUpperCase()}</span>
+                        {detailedAnalysisText && !loadingAnalysis && (
+                          <div className="ml-auto flex items-center gap-1.5">
+                            <button
+                              onClick={() => {
+                                navigator.clipboard?.writeText(detailedAnalysisText);
+                                setCopiedBrief(true);
+                                setTimeout(() => setCopiedBrief(false), 1800);
+                              }}
+                              className="flex items-center gap-1 text-[10px] px-2 py-0.5 rounded font-semibold bg-white/10 text-blue-200 hover:bg-white/20 transition-colors"
+                              title="Copy brief to clipboard"
+                            >
+                              {copiedBrief ? <Check className="w-3 h-3 text-emerald-300" /> : <Copy className="w-3 h-3" />}
+                              {copiedBrief ? "Copied" : "Copy"}
+                            </button>
+                            <button
+                              onClick={() => {
+                                const blob = new Blob([`# Bharat Intelligence Brief — ${cfg.label}\n\n${detailedAnalysisText}`], { type: "text/markdown" });
+                                const url = URL.createObjectURL(blob);
+                                const a = document.createElement("a");
+                                a.href = url;
+                                a.download = `bharat-intel-${activeDomain}-brief.md`;
+                                a.click();
+                                URL.revokeObjectURL(url);
+                              }}
+                              className="flex items-center gap-1 text-[10px] px-2 py-0.5 rounded font-semibold bg-white/10 text-blue-200 hover:bg-white/20 transition-colors"
+                              title="Download brief as Markdown"
+                            >
+                              <Download className="w-3 h-3" /> Export
+                            </button>
+                          </div>
+                        )}
+                        <span className={`${detailedAnalysisText && !loadingAnalysis ? "" : "ml-auto "}text-[9px] px-2 py-0.5 rounded font-bold`} style={{ background: "rgba(239,68,68,0.2)", color: "#FCA5A5", border: "1px solid rgba(239,68,68,0.3)" }}>CLASSIFIED</span>
+                      </div>
+                      <div className="p-4">
+                      {loadingAnalysis ? (
+                        <div className="flex items-center gap-3 py-3">
+                          <div className="w-4 h-4 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
+                          <span className="text-xs text-blue-300">Analysing map snapshot — generating intelligence brief...</span>
+                        </div>
+                      ) : (
+                        <div 
+                          className="text-xs leading-relaxed"
+                          style={{ color: "#CBD5E1" }}
+                          dangerouslySetInnerHTML={{ __html: renderMarkdown(detailedAnalysisText || "") }}
+                        />
+                      )}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
                 <SimulationControlPanel
                   domain={activeDomain}
                   visible={simulated}
@@ -2415,14 +2814,18 @@ export default function OfficialDashboard() {
                   <span className="flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 text-blue-600" /> Strategic Impact Assessment</span>
                 </div>
                 <div className="grid grid-cols-3 gap-3">
-                  {impactCards.map((card, i) => (
+                  {impactCards.map((card, i) => {
+                    const IconCmp = IconMap[card.icon];
+                    return (
                     <div
                       key={i}
                       className="rounded-xl p-4 border transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-lg bg-white/60 backdrop-blur-md"
                       style={{ borderColor: "rgba(255,255,255,0.5)" }}
                     >
                       <div className="flex items-center gap-2 mb-1">
-                        <span className="text-lg">{card.icon}</span>
+                        <span className="text-lg flex items-center justify-center">
+                          {IconCmp ? <IconCmp className="w-5 h-5 text-gray-700" /> : card.icon}
+                        </span>
                         <div
                           className="font-semibold text-xs"
                           style={{ color: "#1E293B" }}
@@ -2452,7 +2855,8 @@ export default function OfficialDashboard() {
                         {card.line2}
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
                 <div className="mt-2 text-right">
                   <a
@@ -2507,13 +2911,13 @@ export default function OfficialDashboard() {
                 </div>
                 <div className="space-y-2.5">
                   {relations.map((r, i) => (
-                    <div key={i} className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
+                    <div key={i} className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
                         <div
                           className="w-2.5 h-2.5 rounded-full flex-shrink-0"
                           style={{ background: dotColors[i] }}
                         />
-                        <div className="text-xs">
+                        <div className="text-xs truncate">
                           <span
                             className="font-semibold"
                             style={{ color: "#1E293B" }}
@@ -2526,21 +2930,21 @@ export default function OfficialDashboard() {
                           </span>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1.5 flex-shrink-0">
                         <Sparkbar value={r.share} />
                         <span
-                          className="text-xs font-bold"
+                          className="text-xs font-bold tabular-nums w-8 text-right"
                           style={{ color: "#1E293B" }}
                         >
                           {r.share}%
                         </span>
                         {r.badge && (
                           <span
-                            className="text-xs px-1 py-0.5 rounded font-medium"
+                            className="px-1.5 py-0.5 rounded font-semibold whitespace-nowrap"
                             style={{
                               background: "#EFF6FF",
                               color: "#1E40AF",
-                              fontSize: 8,
+                              fontSize: 9,
                             }}
                           >
                             {r.badge}
@@ -2615,7 +3019,10 @@ export default function OfficialDashboard() {
                         tick={{ fill: "#94A3B8", fontSize: 9 }}
                         axisLine={false}
                         tickLine={false}
-                        width={30}
+                        width={42}
+                        tickFormatter={(v: number) =>
+                          v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(v)
+                        }
                       />
                       <Tooltip
                         contentStyle={{
